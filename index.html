@@ -48,6 +48,8 @@
   .btn.danger{border-color:var(--rose);color:var(--rose);}
 
   #stickyHeader{background:var(--bg);padding-top:10px;padding-bottom:8px;border-bottom:1px solid var(--border);}
+  #np-float-copy{position:fixed;right:18px;bottom:18px;z-index:900;padding:10px 20px;font-size:13px;border-radius:999px;box-shadow:0 6px 18px rgba(20,25,30,0.28);}
+  #newPromptForm.open{padding-bottom:70px;}
   .field.pinned{position:sticky;top:8px;z-index:40;background:var(--bg);padding-top:8px;padding-bottom:8px;box-shadow:0 4px 14px rgba(20,25,30,0.1);}
   #builderPanel.open{position:fixed;inset:0;z-index:1000;background:rgba(20,25,30,0.45);overflow-y:auto;display:flex;justify-content:center;align-items:flex-start;padding:5vh 16px;border:none;border-radius:0;max-width:none;margin:0;}
   #builderPanelInner{background:var(--panel);border-radius:12px;box-shadow:0 12px 40px rgba(20,25,30,0.25);width:560px;flex-shrink:0;padding:18px;max-height:90vh;overflow-y:auto;}
@@ -269,7 +271,6 @@
             <button class="btn small" id="np-name-cancel" title="キャンセル" style="flex:1;">✕</button>
             <button class="btn small orange" id="np-name-save" title="保存" style="flex:1;">保存</button>
           </div>
-          <button class="btn small primary" id="np-name-copy-pos" style="width:100%;">Positiveをコピー</button>
         </div>
       </div>
       <div class="field" style="margin-bottom:8px;">
@@ -383,10 +384,23 @@
         </div>
         <textarea id="np-pos-sentence" style="min-height:90px;margin-top:4px;" placeholder="日本語プロンプトを翻訳した英語の文章"></textarea>
       </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label>追加の日本語プロンプト（任意）</label>
+        <textarea id="np-ja-sentence2" style="min-height:60px;resize:none;" placeholder="上の英語文章はそのままに、後ろへ足したい文章を日本語で書きます"></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+          <button class="btn small" id="np-ja-sentence2-translate">Google翻訳で英訳 →</button>
+        </div>
+        <p id="translateResult2" style="font-size:11.5px;color:var(--rose);margin:4px 0 0;"></p>
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label>Positive 追加の英語文章（上の英語文章の後ろに付きます）</label>
+        <textarea id="np-pos-sentence2" style="min-height:70px;" placeholder="追加の日本語プロンプトを翻訳した英語の文章"></textarea>
+      </div>
       <div style="border-top:1px solid var(--border);padding-top:10px;margin-bottom:8px;">
         <div class="card-text-label">完成形プレビュー</div>
         <div id="np-preview"></div>
       </div>
+      <button class="btn primary" id="np-float-copy" type="button">プロンプトをコピー</button>
     </div>
     <div id="promptList"></div>
     <div id="newsScreen" style="display:none;">
@@ -1507,7 +1521,8 @@ function assembledPositiveLive(){
   const jaTags = document.getElementById('np-ja-tags').value.trim();
   const enTags = derivedEnglishTagsFromText(jaTags, npPartsOff);
   const sentence = document.getElementById('np-pos-sentence').value.trim();
-  return [data.settings.triggerWord, data.settings.qualityPrefix, enTags.join(', '), sentence].filter(Boolean).join(', ');
+  const sentence2 = document.getElementById('np-pos-sentence2').value.trim();
+  return [data.settings.triggerWord, data.settings.qualityPrefix, enTags.join(', '), sentence, sentence2].filter(Boolean).join(', ');
 }
 
 function renderNpPreview(){
@@ -1515,7 +1530,7 @@ function renderNpPreview(){
   const wrap = document.getElementById('np-preview');
   wrap.innerHTML = '';
   const jaTags = document.getElementById('np-ja-tags').value.trim();
-  const jaSentence = document.getElementById('np-ja-sentence').value.trim();
+  const jaSentence = [document.getElementById('np-ja-sentence').value.trim(), document.getElementById('np-ja-sentence2').value.trim()].filter(Boolean).join('\n');
   const pos = assembledPositiveLive();
 
   if(jaTags){
@@ -1537,7 +1552,7 @@ function renderNpPreview(){
   posDiv.textContent = pos || '（未入力）';
   wrap.appendChild(posDiv);
 }
-['np-ja-tags','np-ja-sentence','np-pos-sentence'].forEach(id=>{
+['np-ja-tags','np-ja-sentence','np-pos-sentence','np-ja-sentence2','np-pos-sentence2'].forEach(id=>{
   document.getElementById(id).addEventListener('input', renderNpPreview);
 });
 document.getElementById('np-ja-sentence').addEventListener('input', ()=>{
@@ -1550,10 +1565,10 @@ document.getElementById('np-ja-sentence').addEventListener('input', ()=>{
   }
 });
 
-document.getElementById('np-ja-sentence-translate').addEventListener('click', async ()=>{
-  const btn = document.getElementById('np-ja-sentence-translate');
-  const resultEl = document.getElementById('translateResult');
-  const text = document.getElementById('np-ja-sentence').value.trim();
+async function translateInto(srcId, dstId, btnId, resultId){
+  const btn = document.getElementById(btnId);
+  const resultEl = document.getElementById(resultId);
+  const text = document.getElementById(srcId).value.trim();
   resultEl.textContent = '';
   if(!text){ resultEl.textContent = '先に日本語プロンプトを入力してください。'; return; }
   const original = btn.textContent;
@@ -1565,14 +1580,25 @@ document.getElementById('np-ja-sentence-translate').addEventListener('click', as
     const data = await res.json();
     const translated = (data[0] || []).map(seg => seg[0]).join('');
     if(!translated) throw new Error('翻訳結果が空でした');
-    const posTa = document.getElementById('np-pos-sentence');
-    posTa.value = translated;
+    document.getElementById(dstId).value = translated;
     renderNpPreview();
   }catch(err){
     resultEl.textContent = '翻訳に失敗しました: ' + (err && err.message ? err.message : String(err)) + '（この機能が使えない環境の可能性があります）';
   }
   btn.textContent = original; btn.disabled = false;
+}
+document.getElementById('np-ja-sentence-translate').addEventListener('click', ()=>translateInto('np-ja-sentence','np-pos-sentence','np-ja-sentence-translate','translateResult'));
+document.getElementById('np-ja-sentence2-translate').addEventListener('click', ()=>translateInto('np-ja-sentence2','np-pos-sentence2','np-ja-sentence2-translate','translateResult2'));
+document.getElementById('np-ja-sentence2').addEventListener('input', ()=>{
+  if(document.getElementById('np-ja-sentence2').value.trim()===''){
+    const t = document.getElementById('np-pos-sentence2');
+    if(t.value){ t.value = ''; renderNpPreview(); }
+  }
 });
+function resetPin(){
+  document.getElementById('np-pos-sentence-field').classList.remove('pinned');
+  document.getElementById('np-pos-sentence-pin').textContent = '📌 この欄を固定';
+}
 document.getElementById('np-pos-sentence-pin').addEventListener('click', ()=>{
   const field = document.getElementById('np-pos-sentence-field');
   const btn = document.getElementById('np-pos-sentence-pin');
@@ -1733,6 +1759,7 @@ document.getElementById('np-thumb-remove').addEventListener('click', ()=>{
 });
 
 function showEditScreen(){
+  resetPin();
   document.getElementById('newPromptForm').classList.add('open');
   document.getElementById('organizerScreen').style.display = 'none';
   document.getElementById('newsScreen').style.display = 'none';
@@ -1745,6 +1772,7 @@ function leaveEditScreen(){
   if(back==='news') showNewsScreen(); else showListScreen();
 }
 function showListScreen(){
+  resetPin();
   document.getElementById('newPromptForm').classList.remove('open');
   document.getElementById('organizerScreen').style.display = 'none';
   document.getElementById('newsScreen').style.display = 'none';
@@ -1761,6 +1789,8 @@ document.getElementById('newPromptBtn').addEventListener('click', ()=>{
   document.getElementById('np-ja-tags').value='';
   document.getElementById('np-ja-sentence').value='';
   document.getElementById('np-pos-sentence').value='';
+  document.getElementById('np-ja-sentence2').value='';
+  document.getElementById('np-pos-sentence2').value='';
   document.getElementById('np-meta-row').style.display='none';
   npPartsOff = {};
   resetThumbField();
@@ -1802,6 +1832,8 @@ async function savePromptForm(){
   const japaneseTags = document.getElementById('np-ja-tags').value.trim();
   const japaneseSentence = document.getElementById('np-ja-sentence').value.trim();
   const positiveSentence = document.getElementById('np-pos-sentence').value.trim();
+  const japaneseSentence2 = document.getElementById('np-ja-sentence2').value.trim();
+  const positiveSentence2 = document.getElementById('np-pos-sentence2').value.trim();
   const category = document.getElementById('np-category').value.trim();
   if(!name){
     alert('保存できませんでした。名前が空欄です。');
@@ -1835,9 +1867,9 @@ async function savePromptForm(){
 
   if(editingPromptId){
     const p = prompts.find(x=>x.id===editingPromptId);
-    if(p){ p.partsOff=partsOff; p.name=name; p.category=category; p.japaneseTags=japaneseTags; p.japaneseSentence=japaneseSentence; p.positiveSentence=positiveSentence; p.thumbnailUrl=thumbnailUrl||null; p.updatedAt=Date.now(); }
+    if(p){ p.partsOff=partsOff; p.name=name; p.category=category; p.japaneseTags=japaneseTags; p.japaneseSentence=japaneseSentence; p.positiveSentence=positiveSentence; p.japaneseSentence2=japaneseSentence2; p.positiveSentence2=positiveSentence2; p.thumbnailUrl=thumbnailUrl||null; p.updatedAt=Date.now(); }
   }else{
-    const np = {id:savedId, name, category, partsOff, japaneseTags, japaneseSentence, positiveSentence, thumbnailUrl:thumbnailUrl||null, status:'untested', createdAt:Date.now(), updatedAt:Date.now(), parentId:null};
+    const np = {id:savedId, name, category, partsOff, japaneseTags, japaneseSentence, positiveSentence, japaneseSentence2, positiveSentence2, thumbnailUrl:thumbnailUrl||null, status:'untested', createdAt:Date.now(), updatedAt:Date.now(), parentId:null};
     prompts.unshift(np);
   }
   await savePrompts();
@@ -1849,20 +1881,21 @@ function copyLivePositive(btn){
   const text = assembledPositiveLive();
   if(!text) return;
   navigator.clipboard.writeText(text);
-  const original = btn.textContent;
-  btn.textContent = '✓';
+  const original = btn.dataset.label || btn.textContent;
+  btn.dataset.label = original;
+  btn.textContent = 'コピーしました ✓';
   setTimeout(()=>{ btn.textContent = original; }, 1200);
 }
 
 document.getElementById('np-name-cancel').addEventListener('click', cancelPromptForm);
 document.getElementById('np-name-save').addEventListener('click', savePromptForm);
-document.getElementById('np-name-copy-pos').addEventListener('click', (ev)=>{ copyLivePositive(ev.currentTarget); });
+document.getElementById('np-float-copy').addEventListener('click', (ev)=>{ copyLivePositive(ev.currentTarget); });
 
 document.getElementById('promptSearch').addEventListener('input', renderPromptList);
 
 function assembledPositive(p){
   const enTags = derivedEnglishTagsFromText(p.japaneseTags||'', p.partsOff);
-  return [data.settings.triggerWord, data.settings.qualityPrefix, enTags.join(', '), p.positiveSentence].filter(Boolean).join(', ');
+  return [data.settings.triggerWord, data.settings.qualityPrefix, enTags.join(', '), p.positiveSentence, p.positiveSentence2].filter(Boolean).join(', ');
 }
 function renderPromptList(){
   const q = document.getElementById('promptSearch').value.trim().toLowerCase();
@@ -1875,7 +1908,9 @@ function renderPromptList(){
       (p.category||'').toLowerCase().includes(q) ||
       (p.japaneseTags||'').toLowerCase().includes(q) ||
       (p.japaneseSentence||'').toLowerCase().includes(q) ||
-      (p.positiveSentence||'').toLowerCase().includes(q)
+      (p.positiveSentence||'').toLowerCase().includes(q) ||
+      (p.japaneseSentence2||'').toLowerCase().includes(q) ||
+      (p.positiveSentence2||'').toLowerCase().includes(q)
     );
   }
   if(list.length===0){
@@ -1971,6 +2006,8 @@ function openEditForm(p){
   document.getElementById('np-ja-tags').value = p.japaneseTags||'';
   document.getElementById('np-ja-sentence').value = p.japaneseSentence||'';
   document.getElementById('np-pos-sentence').value = p.positiveSentence||'';
+  document.getElementById('np-ja-sentence2').value = p.japaneseSentence2||'';
+  document.getElementById('np-pos-sentence2').value = p.positiveSentence2||'';
   npPartsOff = JSON.parse(JSON.stringify(p.partsOff||{}));
   loadThumbField(p.thumbnailUrl);
 
@@ -1987,7 +2024,7 @@ function openEditForm(p){
   };
   document.getElementById('np-meta-timestamp').textContent = formatTimestamp(p.updatedAt||p.createdAt);
   document.getElementById('np-clone-btn').onclick = async ()=>{
-    const clone = {id:uid(), name:p.name+' のコピー', category:p.category||'', japaneseTags:p.japaneseTags||'', japaneseSentence:p.japaneseSentence||'', positiveSentence:p.positiveSentence||'', thumbnailUrl:p.thumbnailUrl||null, partsOff:JSON.parse(JSON.stringify(p.partsOff||{})), status:'untested', createdAt:Date.now(), updatedAt:Date.now(), parentId:p.id};
+    const clone = {id:uid(), name:p.name+' のコピー', category:p.category||'', japaneseTags:p.japaneseTags||'', japaneseSentence:p.japaneseSentence||'', positiveSentence:p.positiveSentence||'', japaneseSentence2:p.japaneseSentence2||'', positiveSentence2:p.positiveSentence2||'', thumbnailUrl:p.thumbnailUrl||null, partsOff:JSON.parse(JSON.stringify(p.partsOff||{})), status:'untested', createdAt:Date.now(), updatedAt:Date.now(), parentId:p.id};
     prompts.unshift(clone);
     await savePrompts();
     openEditForm(clone);
@@ -2068,6 +2105,21 @@ function orgCheckbox(isChecked, onChange){
 }
 
 /* ---- 選択バー（まとめて移動） ---- */
+function orgCatCheckbox(ids, isSel, setSel){
+  const cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.className = 'org-cb org-cb-cat';
+  cb.title = 'このカテゴリを全選択／解除';
+  cb._sync = ()=>{
+    const n = ids.filter(isSel).length;
+    cb.disabled = ids.length===0;
+    cb.checked = ids.length>0 && n===ids.length;
+    cb.indeterminate = n>0 && n<ids.length;
+  };
+  cb._sync();
+  cb.addEventListener('click', (ev)=>ev.stopPropagation());
+  cb.addEventListener('change', ()=>{ const on = cb.checked; ids.forEach(id=>setSel(id,on)); renderOrganizer(); });
+  return cb;
+}
 function orgPruneSelection(){
   [...orgSelPhrases].forEach(([pid,cid])=>{ const c = getBuilderCat(cid); if(!c || !c.phrases.some(p=>p.id===pid)) orgSelPhrases.delete(pid); });
   [...orgSelGroups].forEach(([gid,cid])=>{ const c = getBuilderCat(cid); if(!c || !findGroupLoc(c,gid)) orgSelGroups.delete(gid); });
@@ -2092,6 +2144,7 @@ function orgPromptDestOptionsHtml(){
 }
 function updateOrgSelBar(){
   orgPruneSelection();
+  document.querySelectorAll('.org-cb-cat').forEach(c=>{ if(c._sync) c._sync(); });
   const bar = document.getElementById('orgSelBar');
   if(!bar) return;
   const isTags = orgTab==='tags';
@@ -2121,6 +2174,10 @@ function updateOrgSelBar(){
     renderOrganizer();
   });
   bar.appendChild(clr);
+  const del = document.createElement('button');
+  del.className = 'btn small danger'; del.textContent = '選択を削除'; del.style.marginLeft = 'auto';
+  del.addEventListener('click', ()=>{ if(isTags) orgDeleteSelectedTags(); else orgDeleteSelectedPrompts(); });
+  bar.appendChild(del);
 }
 
 async function orgMoveSelectedTags(destVal){
@@ -2165,6 +2222,38 @@ async function orgMoveSelectedTags(destVal){
   await saveBuilderCats();
   renderOrgTags();
   if(skipped>0) alert(`${skipped}件は移動先がその項目の内側のため、移動できませんでした。`);
+}
+async function orgDeleteSelectedPrompts(){
+  const ids = new Set(orgSelPrompts);
+  const n = prompts.filter(p=>ids.has(p.id)).length;
+  if(n===0) return;
+  if(!confirm(`選択した${n}件のプロンプトを削除します。元に戻せません。よろしいですか？`)) return;
+  prompts = prompts.filter(p=>!ids.has(p.id));
+  orgSelPrompts.clear();
+  await savePrompts();
+  renderOrgPrompts();
+}
+async function orgDeleteSelectedTags(){
+  const phr = [...orgSelPhrases].map(([id,catId])=>({id,catId})).filter(x=>{ const c = getBuilderCat(x.catId); return c && c.phrases.some(p=>p.id===x.id); });
+  const grp = [...orgSelGroups].map(([id,catId])=>({id,catId})).filter(x=>{ const c = getBuilderCat(x.catId); return c && findGroupLoc(c, x.id); });
+  if(phr.length+grp.length===0) return;
+  const parts = [];
+  if(phr.length) parts.push(`タグ${phr.length}件`);
+  if(grp.length) parts.push(`サブカテゴリ${grp.length}件`);
+  let msg = `選択した${parts.join('と')}を削除します。元に戻せません。`;
+  if(grp.length) msg += '\n（サブカテゴリの中で、選択していないタグ・サブカテゴリは一つ上の階層に移動します）';
+  if(!confirm(msg + '\nよろしいですか？')) return;
+  phr.forEach(x=>{ const c = getBuilderCat(x.catId); c.phrases = c.phrases.filter(p=>p.id!==x.id); });
+  grp.forEach(x=>{
+    const cat = getBuilderCat(x.catId); const loc = findGroupLoc(cat, x.id);
+    if(!loc) return;
+    const node = loc.arr[loc.index];
+    loc.arr.splice(loc.index, 1, ...(node.children||[]));
+    cat.phrases.forEach(p=>{ if(p.groupId===x.id){ if(loc.parent) p.groupId = loc.parent.id; else delete p.groupId; } });
+  });
+  orgSelPhrases.clear(); orgSelGroups.clear();
+  await saveBuilderCats();
+  renderOrgTags();
 }
 async function orgMoveSelectedPrompts(destVal){
   if(destVal===''){ alert('移動先を選択してください。'); return; }
@@ -2409,6 +2498,7 @@ function buildOrgCatBox(cat){
 
   const head = orgRowEl();
   head.style.cssText = `border-left:5px solid ${color};background:${color}22;font-weight:600;`;
+  head.appendChild(orgCatCheckbox(cat.phrases.map(p=>p.id), id=>orgSelPhrases.has(id), (id,on)=>{ if(on) orgSelPhrases.set(id, cat.id); else orgSelPhrases.delete(id); }));
   head.appendChild(orgHandle());
   head.appendChild(orgArrow(open));
   const nm = document.createElement('span'); nm.textContent = cat.name; nm.style.cursor = 'pointer';
@@ -2590,6 +2680,7 @@ function buildOrgPromptCat(name){
   const open = orgOpen.has(key);
   const head = orgRowEl();
   head.style.cssText = 'background:var(--panel-2);font-weight:600;';
+  head.appendChild(orgCatCheckbox(items.map(p=>p.id), id=>orgSelPrompts.has(id), (id,on)=>{ if(on) orgSelPrompts.add(id); else orgSelPrompts.delete(id); }));
   let handle = null;
   if(name){ handle = orgHandle(); head.appendChild(handle); }
   head.appendChild(orgArrow(open));
