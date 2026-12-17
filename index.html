@@ -48,6 +48,11 @@
   .btn.danger{border-color:var(--rose);color:var(--rose);}
 
   #stickyHeader{background:var(--bg);padding-top:10px;padding-bottom:8px;border-bottom:1px solid var(--border);}
+  #np-edge-copy{display:none;position:fixed;top:8px;bottom:8px;z-index:900;padding:0;border:1px solid var(--teal);background:var(--teal-dim);color:var(--teal);border-radius:10px;cursor:pointer;writing-mode:vertical-rl;letter-spacing:.4em;font-size:14px;font-weight:600;font-family:var(--sans);}
+  #np-edge-copy:hover{background:var(--teal);color:#fff;}
+  #np-edge-copy:active{opacity:.85;}
+  #newPromptForm.edge-on #np-edge-copy{display:block;}
+  #newPromptForm.edge-on #np-float-copy{display:none;}
   #np-float-copy{position:fixed;right:18px;bottom:18px;z-index:900;padding:10px 20px;font-size:13px;border-radius:999px;box-shadow:0 6px 18px rgba(20,25,30,0.28);}
   #newPromptForm.open{padding-bottom:70px;}
   .field.pinned{position:sticky;top:8px;z-index:40;background:var(--bg);padding-top:8px;padding-bottom:8px;box-shadow:0 4px 14px rgba(20,25,30,0.1);}
@@ -401,6 +406,7 @@
         <div id="np-preview"></div>
       </div>
       <button class="btn primary" id="np-float-copy" type="button">プロンプトをコピー</button>
+      <button id="np-edge-copy" type="button" aria-label="プロンプトをコピー">プロンプトをコピー</button>
     </div>
     <div id="promptList"></div>
     <div id="newsScreen" style="display:none;">
@@ -1761,6 +1767,7 @@ document.getElementById('np-thumb-remove').addEventListener('click', ()=>{
 function showEditScreen(){
   resetPin();
   document.getElementById('newPromptForm').classList.add('open');
+  layoutCopyStrip();
   document.getElementById('organizerScreen').style.display = 'none';
   document.getElementById('newsScreen').style.display = 'none';
   document.getElementById('promptList').style.display = 'none';
@@ -1890,6 +1897,23 @@ function copyLivePositive(btn){
 document.getElementById('np-name-cancel').addEventListener('click', cancelPromptForm);
 document.getElementById('np-name-save').addEventListener('click', savePromptForm);
 document.getElementById('np-float-copy').addEventListener('click', (ev)=>{ copyLivePositive(ev.currentTarget); });
+document.getElementById('np-edge-copy').addEventListener('click', (ev)=>{ copyLivePositive(ev.currentTarget); });
+function layoutCopyStrip(){
+  const form = document.getElementById('newPromptForm');
+  if(!form.classList.contains('open')) return;
+  const strip = document.getElementById('np-edge-copy');
+  const r = form.getBoundingClientRect();
+  const left = Math.round(r.right + 8);
+  const width = Math.min(72, window.innerWidth - left - 8);
+  if(width >= 40){
+    strip.style.left = left + 'px';
+    strip.style.width = width + 'px';
+    form.classList.add('edge-on');
+  }else{
+    form.classList.remove('edge-on');
+  }
+}
+window.addEventListener('resize', layoutCopyStrip);
 
 document.getElementById('promptSearch').addEventListener('input', renderPromptList);
 
